@@ -53,7 +53,7 @@ Browser (SPA) ←→ Express Server (server.js) ←→ SQLite (database.js)
 
 - **`server.js`**：Express 伺服器，定義所有 REST API 路由，呼叫 `providers.js` 取得 AI 回應，呼叫 `tts.js` 取得語音；啟動時以 `child_process.spawn` 啟動 `tts-service/` 這個 Python sidecar（找不到就跳過，不影響主程式）
 - **`providers.js`**：AI 供應商抽象層，根據 `DEFAULT_PROVIDER` 環境變數選擇供應商，統一回傳 `{ text, inputTokens, outputTokens, model, provider, inputCostPerM, outputCostPerM }`
-- **`database.js`**：SQLite 操作封裝層，提供單字 CRUD 函數，以及語音音檔快取（`audio_cache` 資料表 + `audio-cache/` 目錄）
+- **`database.js`**：SQLite 操作封裝層，提供單字 CRUD 函數，以及語音音檔快取（`audio_cache` 資料表 + `audio-cache/` 目錄）；也負責決定資料夾位置與舊資料搬移
 - **`tts.js`**：本機 Kokoro TTS sidecar 的 HTTP 客戶端，封裝語音清單、合成請求、健康檢查
 
 ### API 端點
@@ -80,7 +80,7 @@ related  TEXT  -- JSON: ["word1", "word2"]
 mastered INTEGER DEFAULT 0  -- 0=未掌握, 1=已掌握（前端已移除相關 UI，欄位保留）
 ```
 
-`audio_cache` 資料表儲存已合成過的語音索引，實體 WAV 檔存在 `audio-cache/` 目錄，不進 DB：
+`audio_cache` 資料表儲存已合成過的語音索引，實體 WAV 檔存在資料夾的 `audio-cache/` 下，不進 DB。`file_path` 只存檔名，讀取時才跟目前的快取目錄組起來，資料夾搬家也不會失效：
 
 ```sql
 text_hash TEXT NOT NULL   -- 朗讀文字 (trim + lowercase) 的 SHA-256

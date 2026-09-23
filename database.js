@@ -1,14 +1,68 @@
 const { DatabaseSync } = require('node:sqlite');
 const path = require('path');
+const os = require('os');
 const fs = require('fs');
 const crypto = require('crypto');
 
-// 建立資料庫連線
-const db = new DatabaseSync(path.join(__dirname, 'vocabulary.db'));
+// 使用者資料 (字典 + 語音音檔快取) 刻意不跟程式放在一起。
+// 改版時把整個程式資料夾覆蓋過去, 已建立的資料都會保留。
+// 需要做成可携式 (例如放 U 盤) 時, 設 VOCAB_DATA_DIR 環境變數即可覆寫位置。
+function resolveDataDir() {
+  if (process.env.VOCAB_DATA_DIR) {
+    return path.resolve(process.env.VOCAB_DATA_DIR);
+  }
+  if (process.platform === 'win32' && process.env.LOCALAPPDATA) {
+    return path.join(process.env.LOCALAPPDATA, 'vocabulary-app');
+  }
+  if (process.platform === 'darwin') {
+    return path.join(os.homedir(), 'Library', 'Application Support', 'vocabulary-app');
+  }
+  return path.join(os.homedir(), '.local', 'share', 'vocabulary-app');
+}
 
-// 音檔快取實體檔案存放目錄（與 vocabulary.db 同層）
-const AUDIO_CACHE_DIR = path.join(__dirname, 'audio-cache');
+const DATA_DIR = resolveDataDir();
+const DB_FILE = path.join(DATA_DIR, 'vocabulary.db');
+const AUDIO_CACHE_DIR = path.join(DATA_DIR, 'audio-cache');
+
 fs.mkdirSync(AUDIO_CACHE_DIR, { recursive: true });
+
+// 舊版把資料寫在程式資料夾裡, 第一次跑新版時搬過來, 使用者不用手動處理。
+// 跨磁碟時 rename 會失敗 (EXDEV), 退回複製 + 刪除。
+function migrateLegacyFile(from, to) {
+  if (!fs.existsSync(from) || fs.existsSync(to)) return false;
+  try {
+    fs.renameSync(from, to);
+  } catch (error) {
+    if (error.code !== 'EXDEV') throw error;
+    fs.copyFileSync(from, to);
+    fs.unlinkSync(from);
+  }
+  return true;
+}
+
+const legacyDbFile = path.join(__dirname, 'vocabulary.db');
+const legacyAudioDir = path.join(__dirname, 'audio-cache');
+const migratedDb = migrateLegacyFile(legacyDbFile, DB_FILE);
+
+let migratedAudioCount = 0;
+if (fs.existsSync(legacyAudioDir)) {
+  for (const name of fs.readdirSync(legacyAudioDir)) {
+    if (migrateLegacyFile(path.join(legacyAudioDir, name), path.join(AUDIO_CACHE_DIR, name))) {
+      migratedAudioCount++;
+    }
+  }
+  // 只有在確實清空之後才移除舊目錄, 有殘留就留著讓使用者自己看
+  if (fs.readdirSync(legacyAudioDir).length === 0) {
+    fs.rmdirSync(legacyAudioDir);
+  }
+}
+
+if (migratedDb || migratedAudioCount > 0) {
+  console.log(`已將既有資料搬移到 ${DATA_DIR}（字典: ${migratedDb ? '是' : '否'}, 音檔: ${migratedAudioCount} 個）`);
+}
+
+// 建立資料庫連線
+const db = new DatabaseSync(DB_FILE);
 
 // 初始化資料表
 db.exec(`
@@ -43,14 +97,28 @@ db.exec(`
   )
 `);
 
+// 舊版把絕對路徑寫進 file_path, 資料搬家後就失效了。
+// 統一只存檔名, 讀取時再跟目前的 audio-cache 目錄組起來。
+const legacyAudioRows = db.prepare(
+  `SELECT id, file_path FROM audio_cache WHERE file_path LIKE '%\\%' OR file_path LIKE '%/%'`
+).all();
+if (legacyAudioRows.length > 0) {
+  const updateFilePath = db.prepare('UPDATE audio_cache SET file_path = ? WHERE id = ?');
+  for (const row of legacyAudioRows) {
+    updateFilePath.run(path.basename(row.file_path), row.id);
+  }
+}
+
 function hashText(text) {
   return crypto.createHash('sha256').update(text.trim().toLowerCase()).digest('hex');
 }
 
-// 查詢語音快取，找到就回傳資料列（含 file_path），否則回傳 undefined
+// 查詢語音快取，找到就回傳資料列（file_path 已解析成完整路徑），否則回傳 undefined
 function getAudioCache(text, voiceId) {
   const hash = hashText(text);
-  return db.prepare('SELECT * FROM audio_cache WHERE text_hash = ? AND voice_id = ?').get(hash, voiceId);
+  const row = db.prepare('SELECT * FROM audio_cache WHERE text_hash = ? AND voice_id = ?').get(hash, voiceId);
+  if (!row) return undefined;
+  return { ...row, file_path: path.resolve(AUDIO_CACHE_DIR, row.file_path) };
 }
 
 // 儲存合成好的音檔（寫入實體檔案 + 建立索引），回傳檔案路徑
@@ -62,7 +130,7 @@ function saveAudioCache(text, voiceId, wavBuffer) {
   db.prepare(`
     INSERT OR IGNORE INTO audio_cache (text_hash, voice_id, file_path)
     VALUES (?, ?, ?)
-  `).run(hash, voiceId, filePath);
+  `).run(hash, voiceId, fileName);
   return filePath;
 }
 
@@ -117,6 +185,7 @@ function close() {
 }
 
 module.exports = {
+  DATA_DIR,
   getAllWords,
   getWordById,
   getWordByWord,

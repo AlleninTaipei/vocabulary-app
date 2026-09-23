@@ -90,6 +90,27 @@ D:\repo\script-kokoro-app\.venv\Scripts\python.exe server.py --port 8090
 - 勾選「記住這個 Key」: Key 會寫入瀏覽器的 local storage, 下次開啟不用再輸入, 但同一台電腦的其他使用者也可能讀取到, 公用電腦請不要勾選
 - 已記住的 Key 可以用查詢頁上的「清除已儲存的 API Key」按鈕移除
 
+## 資料存放位置
+
+字典資料 (`vocabulary.db`) 與語音音檔快取 (`audio-cache/`) 都存在使用者資料夾, 不跟程式放在一起:
+
+| 平台 | 位置 |
+|------|------|
+| Windows | `%LOCALAPPDATA%\vocabulary-app\` |
+| macOS | `~/Library/Application Support/vocabulary-app/` |
+| Linux | `~/.local/share/vocabulary-app/` |
+
+這樣改版時把整個程式資料夾覆蓋過去, 已建立的單字都會保留。啟動時會印出實際位置。
+
+想把資料跟程式放在一起 (例如整包放 U 盤帶著走), 設 `VOCAB_DATA_DIR` 環境變數即可覆寫:
+
+```powershell
+$env:VOCAB_DATA_DIR = "D:\my-vocab-data"
+npm start
+```
+
+舊版把資料寫在程式資料夾裡, 第一次跑新版時會自動搬到新位置, 不需要手動處理。
+
 ## 打包給沒有 Node.js 的人試用 (Windows)
 
 如果對方的電腦沒有裝 Node.js, 可以打包成不需要安裝任何東西, 雙擊就能執行的可携式版本：

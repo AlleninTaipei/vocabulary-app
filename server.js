@@ -265,6 +265,7 @@ const server = app.listen(PORT, '127.0.0.1', () => {
 ║     http://127.0.0.1:${PORT}              ║
 ╚════════════════════════════════════════╝
   `);
+  console.log(`資料夾位置: ${db.DATA_DIR}`);
   startTtsSidecar();
 });
 
