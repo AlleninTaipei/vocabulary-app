@@ -148,6 +148,8 @@ dist/vocab-app-portable/
 - `node_modules` 直接複製, 不重新 `npm install`: 目前的 Node 依賴 (`@anthropic-ai/sdk`、`openai`、`@google/genai`、`express`、`cors`、`dotenv`) 都是純 JS, 沒有原生模組需要編譯, 直接複製開發環境現有的 `node_modules` 即可, 打包速度快很多
 - 只取 `node.exe`, 不整包可携式 Node.js: Windows 版 `node.exe` 是靜態連結的單一執行檔, 執行 `node server.js` 不需要同資料夾裡的其他檔案 (npm、npx 等), 只複製 `node.exe` 就能大幅縮小打包體積
 - 語音功能刻意做成「找不到就跳過」而非硬性需求: `server.js` 的 `startTtsSidecar()` 在偵測不到 `tts-service/python/python.exe` 或模型檔時只印出提示並繼續啟動主程式, 讓開發環境 (通常沒裝這套 Python 依賴) 與缺元件的打包產物都能正常使用其他功能
+- 打包後的檔案數 (清理前 4.4 萬支) 九成來自 Python 環境, 而非程式碼: `torch` 一個套件就佔 14,307 支 / 501MB, 加上 `transformers`, `sympy`, `spacy` 等相依。打包腳本最後會刪掉執行期不需要的部分 (`torch/include` 的 C++ 標頭檔, `pip`/`setuptools`/`wheel`, 以及全部 `__pycache__`), 剩約 2 萬支檔案。對 zip 體積幫助有限 (`.pyc` 本來就壓得掉), 主要是縮短對方解壓縮, 防毒掃描與複製的時間
+- `torch/_inductor` 看起來像編譯後端可以一起刪, 實際上不行: `torch/_dynamo/trace_rules.py` 在 import 階段就會 `import torch._inductor.test_operators`, 而 transformers 的 `masking_utils` 會 import `torch._dynamo`, kokoro 又 import transformers, 刪掉後 sidecar 啟動會死在 `Could not import module 'AlbertModel'` (實測踩過, 錯誤訊息完全看不出跟 `_inductor` 有關)
 - Kokoro 的 ONNX 推論路徑仍需要 PyTorch: 語音包 (`.pt`) 是用 `torch.load` 反序列化, 無法只裝 `onnxruntime` 就完全避開 PyTorch, 這是目前打包體積偏大的主因
 - sidecar 需要能離線執行: `tts-service/server.py` 啟動時設定 `HF_HUB_OFFLINE=1` 並把 `HF_HOME` 指向打包好的本機快取目錄, 避免在使用者端嘗試連線 Hugging Face 下載模型設定檔
 - 已知限制: 僅支援 Windows 64 位元; `node.exe`/Python 版本跟著建置當下的開發機版本走; 如果對方公司資安政策完全禁止執行未知的 `.exe`, 這個方式就無法使用, 需要改用其他部署方式 (白名單、Docker、或直接雲端部署分享網址)

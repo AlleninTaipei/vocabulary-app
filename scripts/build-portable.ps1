@@ -110,6 +110,36 @@ if (Test-Path $HfCacheSource) {
   Write-Warning "找不到本機 Hugging Face 快取 ($HfCacheSource), 語音功能將無法使用。請先在 script-kokoro-app 環境下執行過一次 Kokoro 推論以產生快取。"
 }
 
+Write-Host "== 語音功能: 清掉執行期不需要的檔案 =="
+# 打包後的檔案數 (4.4 萬支) 有九成來自這個 Python 環境, 其中不少是安裝期產物,
+# 執行 ONNX 推論並不需要. 刪掉可少約 2.3 萬支檔案與 275MB;
+# 對 zip 體積幫助有限 (.pyc 本來就壓得掉), 主要是縮短對方解壓縮、防毒掃描與複製的時間.
+$SitePackages = Join-Path $PythonDir 'Lib\site-packages'
+$prunePaths = @(
+  'torch\include',   # C++ 標頭檔, 只有要編譯 torch 擴充才需要
+  'torch\test',
+  'pip',             # 安裝完成後執行期不再需要 (pkg_resources 不在這裡, 保留)
+  'setuptools',
+  'wheel'
+)
+# 注意: torch\_inductor 看起來像編譯後端可以刪, 實際上不行.
+# torch\_dynamo\trace_rules.py 在 import 時就會 import torch._inductor.test_operators,
+# 而 transformers 的 masking_utils 會 import torch._dynamo, kokoro 又會 import transformers,
+# 刪掉會讓 sidecar 啟動時死在 "Could not import module 'AlbertModel'" (實測踩過).
+foreach ($rel in $prunePaths) {
+  $p = Join-Path $SitePackages $rel
+  if (Test-Path $p) { Remove-Item -Recurse -Force $p }
+}
+
+# .pyc 快取: 刪掉後首次 import 會重新產生, 不影響功能.
+# 由深到淺刪, 避免父目錄先被移除導致後面的路徑失效.
+Get-ChildItem $PythonDir -Recurse -Directory -Filter '__pycache__' -Force -ErrorAction SilentlyContinue |
+  Sort-Object { $_.FullName.Length } -Descending |
+  ForEach-Object { Remove-Item -Recurse -Force $_.FullName -ErrorAction SilentlyContinue }
+
+$pruned = Get-ChildItem $PackageDir -Recurse -File -Force
+Write-Host ("   清理後: {0} 支檔案, {1} MB" -f $pruned.Count, [math]::Round((($pruned | Measure-Object Length -Sum).Sum / 1MB), 0))
+
 Write-Host "== 寫入啟動腳本與使用說明 =="
 
 # .bat 內容故意全部用英文, 避免 cmd.exe 對中文編碼 (尤其是 UTF-8 BOM) 處理不一致
