@@ -1,6 +1,6 @@
 # 我的單字本
 
-一個用 AI 幫你學英文的個人字典 App，輸入單字就能得到易懂的解釋和例句，還有字卡幫助記憶！
+一個用 AI 幫你學英文的個人字典 App，輸入單字就能得到易懂的解釋和例句，還能用本機語音把單字和例句念出來！
 
 > 在做 AI 應用的過程中, 一步步學會 AI.
 
@@ -8,7 +8,7 @@
 
 - 查單字：輸入英文單字，AI 會生成簡單易懂的中文解釋、例句和相關單字
 - 個人字典：儲存查過的單字，建立自己的單字庫
-- 字卡：翻轉卡片複習單字，標記熟悉度
+- 語音朗讀：在字典裡選擇發聲角色，單字、英文解釋、例句都可以點喇叭聽發音（本機 Kokoro TTS，不需網路）
 
 ## 快速開始
 
@@ -54,7 +54,33 @@ npm start
 
 打開瀏覽器，前往 <http://localhost:3000>
 
-### 4. 網頁上切換供應商 / 模型 (可選)
+### 4. 開發環境啟用語音朗讀 (可選)
+
+語音朗讀由 `tts-service/` 這個本機 Python sidecar 提供。`server.js` 只有在偵測到 `tts-service/python/python.exe`（打包時才會產生的內嵌版 Python）時才會自動啟動它, 開發環境不需要做那一套, 手動把 sidecar 跑起來即可, `tts.js` 是透過 HTTP 連 `127.0.0.1:8090`, 不在意是誰啟動的。
+
+準備模型檔（指向參考專案既有的檔案, `tts-service/model/` 已列在 `.gitignore`）：
+
+```powershell
+New-Item -ItemType Directory -Force -Path tts-service\model
+New-Item -ItemType HardLink -Path tts-service\model\kokoro.onnx -Target D:\repo\script-kokoro-app\kokoro.onnx
+```
+
+另開一個終端機啟動 sidecar, 借用參考專案的虛擬環境（裡面已有 kokoro, onnxruntime, fastapi, misaki, spacy 等依賴, 不必再裝一份）：
+
+```powershell
+cd tts-service
+$env:HF_HOME = "$env:USERPROFILE\.cache\huggingface"
+D:\repo\script-kokoro-app\.venv\Scripts\python.exe server.py --port 8090
+```
+
+兩個容易踩到的點：
+
+- python 一定要寫完整路徑。只打 `python.exe` 會跑到系統的 Python, 報 `ModuleNotFoundError: No module named 'kokoro'`
+- `HF_HOME` 一定要設。`server.py` 預設把它指向打包用的 `model/hf-cache/` 並開啟 `HF_HUB_OFFLINE=1`, 開發環境沒有那個目錄, 不改指到本機真正的 Hugging Face 快取就載不到語音包
+
+看到 `Application startup complete.` 代表模型載好了（約 20 秒）。此時主程式仍會印「未偵測到語音服務元件，跳過啟動」, 那只是說它沒有自己去 spawn sidecar, 不影響 `/api/speak` 代理到 8090。用 `GET /api/tts/status` 回 `{"ready":true}` 確認就緒。
+
+### 5. 網頁上切換供應商 / 模型 (可選)
 
 查詢頁上方有供應商與模型的下拉選單, 可以隨時切換, 不用改 `.env` 或重啟 server。
 
@@ -87,7 +113,7 @@ Compress-Archive -Path dist\vocab-app-portable -DestinationPath dist\vocab-app-p
 
 對方拿到後解壓縮, 雙擊「啟動.bat」即可, 不需要安裝 Node.js 或 Python。裡面沒有放任何 API Key, 第一次查詢時會依照上面「網頁上切換供應商 / 模型」的說明跳出輸入視窗。目前僅支援 Windows 64 位元。
 
-因為內含語音朗讀功能使用的 Kokoro TTS 模型（含 PyTorch 執行環境, 語音包用 `torch.load` 反序列化, 無法避免), 打包後體積明顯變大：現有 (純字典/字卡功能) 版本約 141MB, 併入語音功能後預估約 900MB–1.3GB。開發機上若沒有先準備好 `kokoro.onnx` 模型檔與對應的 Hugging Face 快取（可透過 `D:\repo\script-kokoro-app` 這個參考專案跑過一次推論來產生), 打包腳本會印出警告並略過語音元件, 產出的可携式版本仍可正常使用, 只是語音朗讀功能不可用。
+因為內含語音朗讀功能使用的 Kokoro TTS 模型（含 PyTorch 執行環境, 語音包用 `torch.load` 反序列化, 無法避免), 打包後體積明顯變大：現有 (純字典功能) 版本約 141MB, 併入語音功能後預估約 900MB–1.3GB。開發機上若沒有先準備好 `kokoro.onnx` 模型檔與對應的 Hugging Face 快取（可透過 `D:\repo\script-kokoro-app` 這個參考專案跑過一次推論來產生), 打包腳本會印出警告並略過語音元件, 產出的可携式版本仍可正常使用, 只是語音朗讀功能不可用。
 
 ### 打包產物結構
 
@@ -130,8 +156,9 @@ dist/vocab-app-portable/
 
 - 前端：HTML + CSS + JavaScript + Tailwind CSS
 - 後端：Node.js + Express
-- 資料庫：SQLite
+- 資料庫：SQLite（單字資料 + 語音音檔快取）
 - AI 整合：`providers.js` 抽象層，統一介面支援多供應商
+- 語音：本機 Kokoro-82M ONNX 推論（Python sidecar）, 完全離線, 不需網路
 
 ```
 Browser (SPA) ←→ Express (server.js) ←→ SQLite (database.js)
@@ -139,6 +166,10 @@ Browser (SPA) ←→ Express (server.js) ←→ SQLite (database.js)
                    providers.js（AI 抽象層）
                /    |    |      \       \
         Anthropic OpenAI Google Ollama LMStudio
+
+                   tts.js（TTS 客戶端）
+                          ↕ HTTP (127.0.0.1:8090)
+            tts-service/server.py（本機 Kokoro TTS, Python）
 ```
 
 ## 費用說明

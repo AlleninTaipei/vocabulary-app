@@ -22,9 +22,6 @@
       <button id="tab-dictionary" class="tab-btn px-6 py-2 mx-1 rounded-t-lg font-medium">
         我的字典
       </button>
-      <button id="tab-flashcard" class="tab-btn px-6 py-2 mx-1 rounded-t-lg font-medium">
-        字卡
-      </button>
     </div>
 
     <!-- 查單字頁面 -->
@@ -151,109 +148,20 @@
           <h2 class="text-xl font-bold text-gray-800">我的字典</h2>
           <span id="word-count" class="text-sm text-gray-500"></span>
         </div>
-        <div id="pos-filter" class="flex flex-wrap gap-2 mb-4"></div>
-        <div id="dictionary-list" class="space-y-3">
-          <!-- 單字列表會在這裡動態生成 -->
-        </div>
-        <div id="empty-dictionary" class="hidden text-center py-8 text-gray-400">
-          還沒有儲存任何單字，快去查詢吧！
-        </div>
-      </div>
-    </div>
-
-    <!-- 字卡頁面 -->
-    <div id="page-flashcard" class="page hidden">
-      <div class="bg-white rounded-lg shadow-lg p-6">
-        <div class="flex justify-between items-center mb-6">
-          <h2 class="text-xl font-bold text-gray-800">字卡複習</h2>
-          <span id="flashcard-progress" class="text-sm text-gray-500"></span>
-        </div>
-
         <!-- 朗讀聲音選擇 -->
-        <div class="flex items-center justify-center gap-2 mb-4">
+        <div class="flex items-center gap-2 mb-4">
           <label for="voice-select" class="text-sm text-gray-500">朗讀聲音</label>
           <select
             id="voice-select"
             class="text-sm border border-gray-300 rounded-lg px-2 py-1 text-gray-700"
           ></select>
         </div>
-
-        <!-- 字卡 -->
-        <div id="flashcard-container" class="flex justify-center">
-          <div id="flashcard" class="flashcard w-full max-w-md h-64 cursor-pointer">
-            <div class="flashcard-inner">
-              <div class="flashcard-front bg-gradient-to-br from-indigo-500 to-purple-600 rounded-xl flex flex-col items-center justify-center gap-3 p-6 text-center">
-                <span id="flashcard-word" class="hidden text-4xl font-bold text-white"></span>
-                <p id="flashcard-cloze" class="hidden text-xl text-white leading-relaxed"></p>
-                <div class="flex items-center gap-3">
-                  <button
-                    id="btn-speak-front"
-                    onclick="event.stopPropagation(); speakCurrentWord();"
-                    class="text-white/80 hover:text-white transition"
-                    title="播放單字發音"
-                  >
-                    <svg class="w-6 h-6" fill="currentColor" viewBox="0 0 24 24">
-                      <path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"></path>
-                    </svg>
-                  </button>
-                  <button
-                    id="btn-speak-sentence"
-                    onclick="event.stopPropagation(); speakCurrentSentence();"
-                    class="text-white/80 hover:text-white transition"
-                    title="播放例句朗讀"
-                  >
-                    <svg class="w-6 h-6" fill="currentColor" viewBox="0 0 24 24">
-                      <path d="M20 2H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h4l4 4 4-4h4c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zM6 9h2v2H6V9zm4 0h2v2h-2V9zm4 0h2v2h-2V9z"></path>
-                    </svg>
-                  </button>
-                </div>
-              </div>
-              <div class="flashcard-back bg-white border-2 border-indigo-200 rounded-xl p-6 overflow-auto">
-                <div class="flex items-center gap-2 mb-2">
-                  <h3 id="flashcard-back-word" class="text-xl font-bold text-gray-800"></h3>
-                  <button
-                    onclick="event.stopPropagation(); speakCurrentWord();"
-                    class="text-indigo-400 hover:text-indigo-600 transition"
-                    title="播放單字發音"
-                  >
-                    <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
-                      <path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"></path>
-                    </svg>
-                  </button>
-                </div>
-                <p id="flashcard-pos" class="text-sm text-indigo-500 mb-2"></p>
-                <p id="flashcard-explanation" class="text-gray-700 mb-4"></p>
-                <div id="flashcard-examples" class="text-sm text-gray-600"></div>
-              </div>
-            </div>
-          </div>
+        <div id="pos-filter" class="flex flex-wrap gap-2 mb-4"></div>
+        <div id="dictionary-list" class="space-y-3">
+          <!-- 單字列表會在這裡動態生成 -->
         </div>
-
-        <!-- 控制按鈕 -->
-        <div id="flashcard-controls" class="flex justify-center gap-4 mt-6">
-          <button
-            id="btn-not-mastered"
-            class="px-6 py-3 bg-orange-500 text-white rounded-lg hover:bg-orange-600 transition"
-          >
-            還不熟
-          </button>
-          <button
-            id="btn-mastered"
-            class="px-6 py-3 bg-green-500 text-white rounded-lg hover:bg-green-600 transition"
-          >
-            已熟悉
-          </button>
-        </div>
-
-        <!-- 空狀態 -->
-        <div id="flashcard-empty" class="hidden text-center py-8">
-          <p class="text-gray-400 mb-4">沒有需要複習的單字了！</p>
-          <button
-            id="btn-reset-all"
-            class="px-4 py-2 bg-indigo-500 text-white rounded-lg hover:bg-indigo-600 transition"
-          >
-            重新複習全部
-          </button>
+        <div id="empty-dictionary" class="hidden text-center py-8 text-gray-400">
+          還沒有儲存任何單字，快去查詢吧！
         </div>
       </div>
     </div>

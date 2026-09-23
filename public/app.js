@@ -54,25 +54,15 @@ function updateApiKeyClearButton() {
 // 分頁
 const tabs = {
   lookup: document.getElementById('tab-lookup'),
-  dictionary: document.getElementById('tab-dictionary'),
-  flashcard: document.getElementById('tab-flashcard')
+  dictionary: document.getElementById('tab-dictionary')
 };
 const pages = {
   lookup: document.getElementById('page-lookup'),
-  dictionary: document.getElementById('page-dictionary'),
-  flashcard: document.getElementById('page-flashcard')
+  dictionary: document.getElementById('page-dictionary')
 };
-
-// 字卡
-const flashcard = document.getElementById('flashcard');
-const flashcardContainer = document.getElementById('flashcard-container');
-const flashcardControls = document.getElementById('flashcard-controls');
-const flashcardEmpty = document.getElementById('flashcard-empty');
 
 // 當前資料
 let currentWord = null;
-let flashcardWords = [];
-let currentFlashcardIndex = 0;
 
 // 我的字典 - 目前載入的全部單字, 以及依詞性篩選的狀態（null 代表「全部」）
 let dictionaryWords = [];
@@ -117,16 +107,6 @@ document.addEventListener('DOMContentLoaded', () => {
   // 儲存按鈕
   saveBtn.addEventListener('click', saveWord);
 
-  // 字卡點擊翻轉
-  flashcard.addEventListener('click', () => {
-    flashcard.classList.toggle('flipped');
-  });
-
-  // 字卡控制
-  document.getElementById('btn-mastered').addEventListener('click', () => markMastery(true));
-  document.getElementById('btn-not-mastered').addEventListener('click', () => markMastery(false));
-  document.getElementById('btn-reset-all').addEventListener('click', resetAllMastery);
-
   // 語音選擇
   loadVoices();
   const voiceSelect = document.getElementById('voice-select');
@@ -145,8 +125,6 @@ function switchTab(tabName) {
   // 載入對應頁面的資料
   if (tabName === 'dictionary') {
     loadDictionary();
-  } else if (tabName === 'flashcard') {
-    loadFlashcards();
   }
 }
 
@@ -446,6 +424,22 @@ function setDictionaryFilter(pos) {
   renderDictionaryList();
 }
 
+// 朗讀按鈕的 HTML（單字, COBUILD 解釋, 例句共用；點擊由列表的事件委派處理）
+function speakButtonHtml(text) {
+  return `
+    <button
+      type="button"
+      class="speak-btn shrink-0 text-indigo-400 hover:text-indigo-600 transition"
+      data-text="${escapeHtml(text)}"
+      title="播放發音"
+    >
+      <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
+        <path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"></path>
+      </svg>
+    </button>
+  `;
+}
+
 // 依目前的詞性篩選狀態畫出單字列表
 function renderDictionaryList() {
   const listEl = document.getElementById('dictionary-list');
@@ -470,21 +464,29 @@ function renderDictionaryList() {
     : `${dictionaryPosFilter}: ${words.length} 個單字（共 ${dictionaryWords.length} 個）`;
 
   listEl.innerHTML = words.map(word => `
-      <div class="dictionary-item ${word.mastered ? 'mastered' : ''}" data-id="${word.id}">
+      <div class="dictionary-item" data-id="${word.id}">
         <div class="flex justify-between items-start">
           <div class="flex-1">
             <div class="flex items-center gap-2">
               <span class="font-bold text-lg text-gray-800">${word.word}</span>
+              ${speakButtonHtml(word.word)}
               <span class="text-sm text-indigo-500">${word.pos}</span>
-              ${word.mastered ? '<span class="text-xs bg-green-100 text-green-600 px-2 py-0.5 rounded">已熟悉</span>' : ''}
             </div>
-            ${word.cobuild ? `<p class="text-gray-600 italic mt-1">${word.cobuild}</p>` : ''}
+            ${word.cobuild ? `
+              <p class="text-gray-600 italic mt-1 flex items-start gap-1">
+                <span>${word.cobuild}</span>
+                ${speakButtonHtml(word.cobuild)}
+              </p>
+            ` : ''}
             <p class="text-gray-600 mt-1">${word.explanation}</p>
             ${word.examples && word.examples.length ? `
               <ul class="space-y-1 mt-2">
                 ${word.examples.map(ex => `
                   <li class="example-item">
-                    <p class="example-en">${ex.en}</p>
+                    <p class="example-en">
+                      <span>${ex.en}</span>
+                      ${speakButtonHtml(ex.en)}
+                    </p>
                     <p class="example-zh">${ex.zh}</p>
                   </li>
                 `).join('')}
@@ -502,6 +504,12 @@ function renderDictionaryList() {
         </div>
       </div>
     `).join('');
+
+  // 列表每次篩選都會重畫, 用事件委派綁定一次就好
+  listEl.onclick = (e) => {
+    const btn = e.target.closest('.speak-btn');
+    if (btn) speakText(btn.dataset.text);
+  };
 }
 
 // 刪除單字
@@ -521,33 +529,11 @@ async function deleteWord(id) {
   }
 }
 
-// 載入字卡
-async function loadFlashcards() {
-  try {
-    const response = await fetch('/api/words/review');
-    flashcardWords = await response.json();
-    currentFlashcardIndex = 0;
-
-    if (flashcardWords.length === 0) {
-      flashcardContainer.classList.add('hidden');
-      flashcardControls.classList.add('hidden');
-      flashcardEmpty.classList.remove('hidden');
-    } else {
-      flashcardContainer.classList.remove('hidden');
-      flashcardControls.classList.remove('hidden');
-      flashcardEmpty.classList.add('hidden');
-      showFlashcard();
-    }
-  } catch (error) {
-    console.error('載入字卡失敗:', error);
-  }
-}
-
-// 將文字安全地放進 HTML 屬性（例句為 AI 生成內容，可能含引號）
+// 將文字安全地放進 HTML 屬性（例句為 AI 生成內容, 可能含引號）
 function escapeHtml(text) {
   const div = document.createElement('div');
   div.textContent = text;
-  return div.innerHTML;
+  return div.innerHTML.replace(/"/g, '&quot;');
 }
 
 // 語音朗讀（本機 Kokoro TTS, 由伺服器代理呼叫；找不到語音服務時會靜默失敗）
@@ -579,18 +565,6 @@ async function speakText(text) {
   }
 }
 
-// 朗讀目前這張字卡的單字
-function speakCurrentWord() {
-  const word = flashcardWords[currentFlashcardIndex];
-  if (word) speakText(word.word);
-}
-
-// 朗讀目前這張字卡的完整例句（克漏字挖空前的原句）
-function speakCurrentSentence() {
-  const word = flashcardWords[currentFlashcardIndex];
-  if (word && word._clozeSourceSentence) speakText(word._clozeSourceSentence);
-}
-
 // 載入可選語音清單，填入語音選擇下拉選單
 async function loadVoices() {
   try {
@@ -611,134 +585,7 @@ function onVoiceChange(voiceId) {
   localStorage.setItem('vocab-app.voiceId', voiceId);
 }
 
-// 從例句做克漏字：找一句包含這個單字（含常見詞尾變化）的例句並挖空,
-// 找不到符合的例句就回傳 null, 前端會退回顯示完整單字
-function buildCloze(word) {
-  if (!word.examples || word.examples.length === 0) return null;
-
-  const escaped = word.word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const pattern = new RegExp(`\\b${escaped}\\w*\\b`, 'i');
-
-  for (const ex of word.examples) {
-    if (pattern.test(ex.en)) {
-      word._clozeSourceSentence = ex.en;
-      return ex.en.replace(pattern, '_____');
-    }
-  }
-  word._clozeSourceSentence = null;
-  return null;
-}
-
-// 顯示字卡
-function showFlashcard() {
-  if (currentFlashcardIndex >= flashcardWords.length) {
-    // 全部複習完畢
-    flashcardContainer.classList.add('hidden');
-    flashcardControls.classList.add('hidden');
-    flashcardEmpty.classList.remove('hidden');
-    return;
-  }
-
-  const word = flashcardWords[currentFlashcardIndex];
-
-  // 重置翻轉狀態
-  flashcard.classList.remove('flipped');
-
-  // 正面：找得到例句就做克漏字, 找不到就退回顯示完整單字
-  const wordEl = document.getElementById('flashcard-word');
-  const clozeEl = document.getElementById('flashcard-cloze');
-  const cloze = buildCloze(word);
-  if (cloze) {
-    clozeEl.textContent = cloze;
-    clozeEl.classList.remove('hidden');
-    wordEl.classList.add('hidden');
-  } else {
-    wordEl.textContent = word.word;
-    wordEl.classList.remove('hidden');
-    clozeEl.classList.add('hidden');
-  }
-
-  // 背面：答案 (單字本身) + 其他資訊
-  document.getElementById('flashcard-back-word').textContent = word.word;
-  document.getElementById('flashcard-pos').textContent = word.pos;
-  document.getElementById('flashcard-explanation').textContent = word.explanation;
-
-  const examplesHtml = word.examples.map(ex => `
-    <p class="mb-1 flex items-center gap-1">
-      <strong>${ex.en}</strong>
-      <button
-        type="button"
-        class="example-speak-btn text-indigo-400 hover:text-indigo-600 transition"
-        data-text="${escapeHtml(ex.en)}"
-        title="播放例句發音"
-      >
-        <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
-          <path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"></path>
-        </svg>
-      </button>
-    </p>
-    <p class="text-gray-500 mb-2">${ex.zh}</p>
-  `).join('');
-  const examplesContainer = document.getElementById('flashcard-examples');
-  examplesContainer.innerHTML = examplesHtml;
-  examplesContainer.querySelectorAll('.example-speak-btn').forEach(btn => {
-    btn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      speakText(btn.dataset.text);
-    });
-  });
-
-  // 更新進度
-  document.getElementById('flashcard-progress').textContent =
-    `${currentFlashcardIndex + 1} / ${flashcardWords.length}`;
-}
-
-// 標記熟悉度
-async function markMastery(mastered) {
-  const word = flashcardWords[currentFlashcardIndex];
-
-  try {
-    await fetch(`/api/words/${word.id}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ mastered: mastered ? 1 : 0 })
-    });
-
-    // 下一張
-    currentFlashcardIndex++;
-    showFlashcard();
-
-  } catch (error) {
-    console.error('更新失敗:', error);
-  }
-}
-
-// 重置所有熟悉度
-async function resetAllMastery() {
-  try {
-    const response = await fetch('/api/words');
-    const words = await response.json();
-
-    // 批量重置
-    for (const word of words) {
-      await fetch(`/api/words/${word.id}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ mastered: 0 })
-      });
-    }
-
-    // 重新載入
-    loadFlashcards();
-
-  } catch (error) {
-    console.error('重置失敗:', error);
-  }
-}
-
 // 將 quickLookup 和 deleteWord 暴露到全域
 window.quickLookup = quickLookup;
 window.deleteWord = deleteWord;
 window.setDictionaryFilter = setDictionaryFilter;
-window.speakCurrentWord = speakCurrentWord;
-window.speakCurrentSentence = speakCurrentSentence;

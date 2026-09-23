@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## 專案概述
 
-「我的單字本」是一個全棧 Node.js 英文單字學習 Web 應用，整合多供應商 AI 生成單字解釋，搭配 SQLite 儲存，並提供字卡複習功能。
+「我的單字本」是一個全棧 Node.js 英文單字學習 Web 應用，整合多供應商 AI 生成單字解釋，搭配 SQLite 儲存，並在字典中提供本機語音朗讀。
 
 ## 開發指令
 
@@ -62,9 +62,9 @@ Browser (SPA) ←→ Express Server (server.js) ←→ SQLite (database.js)
 |------|------|------|
 | `POST` | `/api/lookup` | 查詢單字（先查 DB，若無則呼叫 AI）|
 | `GET` | `/api/words` | 取得所有已儲存單字 |
-| `GET` | `/api/words/review` | 取得未掌握單字（`mastered=0`，隨機順序）|
+| `GET` | `/api/words/review` | 取得未掌握單字（`mastered=0`，隨機順序）；保留但前端目前未使用 |
 | `POST` | `/api/words` | 儲存新單字 |
-| `PATCH` | `/api/words/:id` | 更新熟悉度 |
+| `PATCH` | `/api/words/:id` | 更新熟悉度；保留但前端目前未使用 |
 | `DELETE` | `/api/words/:id` | 刪除單字 |
 | `POST` | `/api/speak` | 語音朗讀（先查音檔快取，沒有才呼叫本機 Kokoro TTS sidecar）|
 | `GET` | `/api/voices` | 取得可選語音清單 |
@@ -77,7 +77,7 @@ Browser (SPA) ←→ Express Server (server.js) ←→ SQLite (database.js)
 ```sql
 examples TEXT  -- JSON: [{"en":"...", "zh":"..."}]
 related  TEXT  -- JSON: ["word1", "word2"]
-mastered INTEGER DEFAULT 0  -- 0=未掌握, 1=已掌握
+mastered INTEGER DEFAULT 0  -- 0=未掌握, 1=已掌握（前端已移除相關 UI，欄位保留）
 ```
 
 `audio_cache` 資料表儲存已合成過的語音索引，實體 WAV 檔存在 `audio-cache/` 目錄，不進 DB：
@@ -95,11 +95,13 @@ UNIQUE(text_hash, voice_id)
 
 ### 前端 (`public/`)
 
-- **`index.html`**：三分頁 SPA（查單字 / 我的字典 / 字卡），使用 Tailwind CSS CDN
+- **`index.html`**：雙分頁 SPA（查單字 / 我的字典），使用 Tailwind CSS CDN
 - **`app.js`**：全部前端邏輯，以原生 JS + Fetch API 實作，無框架
-- **`style.css`**：字卡 3D 翻轉動畫（CSS `perspective` + `rotateY`）的自定義樣式
+- **`style.css`**：分頁按鈕、字典項目、例句區塊的自定義樣式
 
-前端狀態以模組層級變數管理：`currentWord`、`flashcardWords`、`currentFlashcardIndex`。
+前端狀態以模組層級變數管理：`currentWord`、`dictionaryWords`、`dictionaryPosFilter`、`selectedVoiceId`。
+
+「我的字典」頁面提供發聲角色選單（`#voice-select`，選擇記在 local storage 的 `vocab-app.voiceId`），單字、COBUILD 英文解釋、每句英文例句旁都有喇叭按鈕；列表每次篩選都會重畫，點擊以事件委派處理。
 
 ## 關鍵設計決策
 
@@ -108,4 +110,4 @@ UNIQUE(text_hash, voice_id)
 - **AI 回應格式**：Prompt 要求 AI 回傳 JSON，server.js 解析前先去除 markdown code fence
 - **成本追蹤**：每次 AI 查詢回傳 token 用量和費用估算，費率依供應商不同（本機供應商為 $0）
 - **優雅關閉**：監聽 `SIGINT`/`SIGTERM`，5 秒超時後強制終止，確保資料庫正常關閉；同時終止 `tts-service` sidecar 行程
-- **語音功能優雅降級**：`tts-service` 找不到或未就緒時，`/api/speak` 回 503，前端只在 console 印錯誤並靜默失敗，不影響查單字/字卡等其他功能
+- **語音功能優雅降級**：`tts-service` 找不到或未就緒時，`/api/speak` 回 503，前端只在 console 印錯誤並靜默失敗，不影響查單字/字典等其他功能
