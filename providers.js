@@ -10,7 +10,7 @@ const PROVIDERS = {
     label: 'Google (Gemini)',
     envKey: 'GOOGLE_API_KEY',
     requiresApiKey: true,
-    models: ['gemini-2.5-pro', 'gemini-3.6-flash', 'gemini-3.5-flash-lite'],
+    models: ['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite'],
     defaultModel: process.env.GOOGLE_MODEL || 'gemini-3.5-flash-lite'
   },
   anthropic: {
@@ -62,7 +62,9 @@ const MODEL_PRICING = {
   'gpt-5.6-terra': { inputCostPerM: 2.00, outputCostPerM: 12.00 },
   'gpt-5.6-luna': { inputCostPerM: 0.20, outputCostPerM: 1.20 },
 
-  'gemini-2.5-pro': { inputCostPerM: 1.25, outputCostPerM: 10.00 },
+  // 3.8 / 3.6 Flash 為 2027-01-01 起的費率 (2026 年底前是半價 $0.75 / $3.75)。
+  // 以上三個 Gemini 模型都有免費額度, 在免費額度內實際不收費, 這裡的數字只是付費時的估算。
+  'gemini-3.8-flash': { inputCostPerM: 1.50, outputCostPerM: 7.50 },
   'gemini-3.6-flash': { inputCostPerM: 1.50, outputCostPerM: 7.50 },
   'gemini-3.5-flash-lite': { inputCostPerM: 0.30, outputCostPerM: 2.50 }
 };
@@ -151,14 +153,29 @@ async function callAI(prompt, options = {}) {
 
     case 'google': {
       const client = new GoogleGenAI({ apiKey });
-      const response = await client.models.generateContent({
-        model,
-        contents: prompt
-      });
+      let response;
+      try {
+        response = await client.models.generateContent({
+          model,
+          contents: prompt,
+          // Gemini 3.x 會先推理, 推理 token 也算在這個上限內, 所以比其他供應商的 1024 寬鬆
+          config: { maxOutputTokens: 4096 }
+        });
+      } catch (error) {
+        if (error?.status === 429) {
+          const err = new Error('Google API 額度已用完 (免費額度每日於太平洋時間午夜重置), 請稍後再試或改用其他模型');
+          err.code = 'RATE_LIMITED';
+          err.provider = provider;
+          throw err;
+        }
+        throw error;
+      }
+      const usage = response.usageMetadata || {};
       return {
-        text: response.text,
-        inputTokens: response.usageMetadata?.promptTokenCount || 0,
-        outputTokens: response.usageMetadata?.candidatesTokenCount || 0,
+        text: response.text || '',
+        inputTokens: usage.promptTokenCount || 0,
+        // 推理 token 依輸出費率計費, 但不含在 candidatesTokenCount 內, 要加回來
+        outputTokens: (usage.candidatesTokenCount || 0) + (usage.thoughtsTokenCount || 0),
         model,
         provider: 'google',
         ...pricing

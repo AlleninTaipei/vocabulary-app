@@ -207,12 +207,23 @@ Browser (SPA) ←→ Express (server.js) ←→ SQLite (database.js)
 | OpenAI | gpt-5.6-sol | $5.00 / $30.00 |
 | OpenAI | gpt-5.6-terra | $2.00 / $12.00 |
 | OpenAI | gpt-5.6-luna（預設） | $0.20 / $1.20 |
-| Google | gemini-2.5-pro | $1.25 / $10.00 |
+| Google | gemini-3.8-flash | $1.50 / $7.50 |
 | Google | gemini-3.6-flash | $1.50 / $7.50 |
 | Google | gemini-3.5-flash-lite（預設） | $0.30 / $2.50 |
 | Ollama / LM Studio | 本機模型 | 免費 |
 
 以預設模型計算, 單次查單字（幾百個 token）的費用大約在 $0.0001 ~ $0.001 USD 之間, 實際金額請以查詢結果畫面顯示的「預估費用」為準。
+
+### Google 免費額度
+
+上表三個 Gemini 模型都有免費額度: 在 [Google AI Studio](https://aistudio.google.com/) 申請 API Key, 不綁定付款方式即可使用, 額度內不收費。畫面上的「預估費用」一律依付費費率計算, 使用免費額度時實際花費為 $0。
+
+- `gemini-3.8-flash` 和 `gemini-3.6-flash` 的費率是 2027-01-01 起的價格, 2026 年底前為半價 ($0.75 / $3.75)
+- 預估費用已把 Gemini 的推理 token 算進輸出, 推理 token 依輸出費率計費
+- 免費額度依專案計算 (不是依 API Key), 每日額度在太平洋時間午夜重置。各模型的實際上限 (RPM / TPM / RPD) 官方文件沒有列出, 請到 AI Studio 的 [Rate limit 頁面](https://aistudio.google.com/rate-limit) 查看
+- 額度用完時 API 會回 HTTP 429, 查詢畫面會顯示「額度已用完」的提示
+- 本 App 查過的單字會存在資料庫, 不會重複呼叫 AI, 個人使用很少碰到 Flash-Lite 的每日上限。Flash 的免費額度通常較小, 不建議改成預設
+- `gemini-2.5-pro` 已於 2026-12-01 停用 (請求會被自動轉給 `gemini-3.8-flash`), 已從清單移除
 
 ## 關於 AI 整合模式
 
